@@ -1,0 +1,273 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Movie Recommendation System</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #191d24;
+      --muted: #9ba4b4;
+      --text: #f2f5f9;
+      --accent: #ff6b00;
+      --border: #2a303c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 40px; }
+    h1 { margin: 0; font-size: 34px; letter-spacing: 0.5px; }
+    .sub { color: var(--muted); margin: 8px 0 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input {
+      flex: 1;
+      min-width: 260px;
+      border: 1px solid var(--border);
+      background: #11151b;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 15px;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 18px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chips { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { background: #11151b; border: 1px solid var(--border); color: #d6dce6; }
+    .chip:hover { opacity: .85; }
+    .status { font-size: 13px; color: var(--muted); margin-top: 8px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .movie {
+      background: #121720;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .poster {
+      width: 100%;
+      aspect-ratio: 2/3;
+      object-fit: cover;
+      display: block;
+      background: #0b0f14;
+    }
+    .poster-ph {
+      width: 100%;
+      aspect-ratio: 2/3;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 8px;
+      text-align: center;
+      background: #0b0f14;
+    }
+    .meta { padding: 10px; }
+    .title { margin: 0 0 6px; font-size: 14px; }
+    .score { font-size: 12px; color: var(--muted); }
+    .bar {
+      height: 4px;
+      background: #2a313d;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 6px 0 4px;
+    }
+    .fill { height: 100%; background: var(--accent); }
+    .ml-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .ml-item { background: #121720; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .k { color: var(--muted); font-size: 12px; }
+    .v { margin-top: 3px; font-size: 14px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Movie Recommendation System</h1>
+    <p class="sub">Connected frontend with ML predictions + movie posters</p>
+
+    <section class="card">
+      <div class="row">
+        <input id="movieInput" placeholder="Enter movie title (e.g. Avatar, Inception)" />
+        <button id="searchBtn">Recommend</button>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="fillAndRun('Avatar')">Avatar</button>
+        <button class="chip" onclick="fillAndRun('Inception')">Inception</button>
+        <button class="chip" onclick="fillAndRun('Gandhi')">Gandhi</button>
+      </div>
+      <div class="status" id="status">Checking backend connection...</div>
+    </section>
+
+    <section class="card">
+      <h3>ML Prediction Summary</h3>
+      <div class="ml-grid" id="mlSummary"></div>
+    </section>
+
+    <section class="card">
+      <h3>Recommended Movies</h3>
+      <div id="results" class="grid"></div>
+    </section>
+  </div>
+
+  <script>
+    const API_BASE = window.location.origin;
+    const IMG = "https://image.tmdb.org/t/p/w342";
+    let tmdbApiKey = "";
+
+    function setStatus(text, isError = false) {
+      const el = document.getElementById("status");
+      el.textContent = text;
+      el.style.color = isError ? "#ff7f7f" : "#9ba4b4";
+    }
+
+    async function fetchPoster(title) {
+      if (!tmdbApiKey) return null;
+      try {
+        const url = `https://api.themoviedb.org/3/search/movie?api_key=${tmdbApiKey}&query=${encodeURIComponent(title)}`;
+        const r = await fetch(url);
+        const d = await r.json();
+        const m = d.results && d.results[0];
+        return m && m.poster_path ? IMG + m.poster_path : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function renderSummary(summary) {
+      const root = document.getElementById("mlSummary");
+      root.innerHTML = "";
+      if (!summary) {
+        root.innerHTML = `<div class="ml-item"><div class="k">Status</div><div class="v">No prediction yet</div></div>`;
+        return;
+      }
+
+      const rows = [
+        ["Input movie", summary.input_title],
+        ["Matched movie", summary.matched_title],
+        ["Algorithm", summary.algorithm],
+        ["Model mode", summary.model_mode],
+        ["Top K", String(summary.top_k)],
+        ["Mean cosine score", String(summary.mean_score)],
+        ["Best cosine score", String(summary.max_score)],
+      ];
+
+      root.innerHTML = rows
+        .map(([k, v]) => `<div class="ml-item"><div class="k">${k}</div><div class="v">${v}</div></div>`)
+        .join("");
+    }
+
+    function renderResults(predictions, posters) {
+      const root = document.getElementById("results");
+      root.innerHTML = "";
+      if (!predictions || predictions.length === 0) {
+        root.innerHTML = `<div class="ml-item"><div class="k">No results</div><div class="v">Try another movie title</div></div>`;
+        return;
+      }
+
+      root.innerHTML = predictions.map((p, i) => {
+        const poster = posters[i];
+        const posterHtml = poster
+          ? `<img class="poster" src="${poster}" alt="${p.title}" loading="lazy" />`
+          : `<div class="poster-ph">${p.title}</div>`;
+        const scorePct = Math.max(0, Math.min(100, p.score || 0));
+        return `
+          <article class="movie">
+            ${posterHtml}
+            <div class="meta">
+              <h4 class="title">#${p.rank} ${p.title}</h4>
+              <div class="bar"><div class="fill" style="width:${scorePct}%"></div></div>
+              <div class="score">ML Similarity: ${scorePct.toFixed(2)}%</div>
+              <div class="score">${p.reason}</div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    async function runRecommendation() {
+      const movie = document.getElementById("movieInput").value.trim();
+      if (!movie) {
+        setStatus("Please enter a movie name.", true);
+        return;
+      }
+
+      setStatus("Getting ML predictions...");
+      renderResults([], []);
+
+      try {
+        const r = await fetch(`${API_BASE}/api/recommend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: movie, top_k: 5 }),
+        });
+
+        const data = await r.json();
+        if (!r.ok) {
+          throw new Error(data.error || "Failed to get recommendations.");
+        }
+
+        tmdbApiKey = data.tmdb_api_key || "";
+        const predictions = data.predictions || [];
+        const posters = await Promise.all(predictions.map((p) => fetchPoster(p.title)));
+
+        renderSummary(data.summary);
+        renderResults(predictions, posters);
+        setStatus(`Showing ${predictions.length} recommendations for "${data.summary.matched_title}".`);
+      } catch (err) {
+        setStatus(err.message || "Backend error", true);
+      }
+    }
+
+    function fillAndRun(movie) {
+      document.getElementById("movieInput").value = movie;
+      runRecommendation();
+    }
+
+    async function checkHealth() {
+      try {
+        const r = await fetch(`${API_BASE}/api/health`);
+        const data = await r.json();
+        tmdbApiKey = data.tmdb_key_configured ? tmdbApiKey : "";
+        setStatus(`Backend connected. Model: ${data.model_mode}. Movies indexed: ${data.movie_count}.`);
+      } catch {
+        setStatus("Backend not reachable. Start Flask app: python3 app.py", true);
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", runRecommendation);
+    document.getElementById("movieInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runRecommendation();
+    });
+
+    renderSummary(null);
+    checkHealth();
+  </script>
+</body>
+</html>
